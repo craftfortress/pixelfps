@@ -19,8 +19,3 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-
-Scope: this licence covers the pixelfps library (src/pixelfps.js,
-dist/pixelfps.min.js) and the demo code (src/main.js, src/template.html,
-build.mjs). The sumo cat model in src/vendor/ and the copy of it bundled into
-index.html are excluded. All rights in the cat model are reserved.
