@@ -1,9 +1,10 @@
-// pixelfps demo: 50 real sumo cats, pixel size as the level-of-detail control.
-// REAL mode draws the 3D scene into a small part of a texture, then the article's floor()
-// shader stretches it over the screen. FAKE mode draws every pixel, then pixelates.
+// pixelfps demo: sumo cats on a platter, with pixel size as the level-of-detail control.
+// All the level-of-detail work is in pixelfps.js. This file is the scene, the page controls,
+// the calibration step and the measure table.
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { CliffFighterModel } from './vendor/supplied-models.js';
+import { PixelFps, fragmentShader } from './pixelfps.js';
 
 const MAX_PIXEL = 16;
 const POINT_LIGHTS = 8;
@@ -23,6 +24,9 @@ try {
 }
 renderer.setPixelRatio(1);
 renderer.toneMapping = THREE.NoToneMapping;
+
+// The library. The page suspends auto mode while it measures.
+const lod = new PixelFps(renderer, { maxPixel: MAX_PIXEL, targetFps: 60 });
 
 // ---------- scene ----------
 const scene = new THREE.Scene();
@@ -60,71 +64,6 @@ const soil = new THREE.Mesh(new THREE.CylinderGeometry(PLATTER * .98, PLATTER * 
 soil.position.y = -1.8;
 world.add(top, rim, soil);
 
-// 50 cats on four rings (5 + 10 + 15 + 20), all facing the centre.
-const cats = [];
-const RINGS = [[5, 1.5], [10, 3.0], [15, 4.5], [20, 6.0]];
-let n = 0;
-for (const [count, radius] of RINGS) {
-  for (let i = 0; i < count; i++, n++) {
-    const angle = (i / count) * Math.PI * 2 + radius;
-    const accent = '#' + new THREE.Color().setHSL((n * .618034) % 1, .72, .56).getHexString();
-    const cat = new CliffFighterModel('cat', 0, { bodyColor: '#fff6ec', accentColor: accent, cheekColor: accent, winColor: accent });
-    cat.root.position.set(Math.sin(angle) * radius, 0, Math.cos(angle) * radius);
-    cat.root.rotation.y = angle + Math.PI;
-    world.add(cat.root);
-    cats.push(cat);
-  }
-}
-scene.updateMatrixWorld(true);
-for (const cat of cats) cat.updateTail?.(1 / 60);
-
-// ---------- the upscale pass (the article's pixelate + posterize shader) ----------
-const FRAG = `precision highp float;
-uniform sampler2D u_tex;    // the 3D scene
-uniform vec2 u_resolution;  // canvas size in real pixels
-uniform vec2 u_cells;       // number of big pixels on each axis
-uniform vec2 u_texScale;    // part of the texture that holds the scene
-uniform float u_levels;     // colour levels, 0 = off
-out vec4 fragColor;
-
-vec3 toSRGB(vec3 c) {
-    return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
-}
-
-void main()
-{
-    vec2 uv = gl_FragCoord.xy / u_resolution.xy;
-    //Snap to the center of each cell
-    vec2 pix = (floor(uv * u_cells) + 0.5) / u_cells;
-    //Sample the top mip level
-    vec3 col = textureLod(u_tex, pix * u_texScale, 0.0).rgb;
-    col = toSRGB(clamp(col, 0.0, 1.0));
-
-    //Posterize: the same trick applied to color
-    if (u_levels >= 2.0) {
-        float n = floor(u_levels) - 1.0;
-        col = floor(col * n + 0.5) / n;
-    }
-    fragColor = vec4(col, 1.0);
-}`;
-const postMaterial = new THREE.RawShaderMaterial({
-  glslVersion: THREE.GLSL3,
-  vertexShader: 'in vec3 position; void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }',
-  fragmentShader: FRAG,
-  uniforms: {
-    u_tex: { value: null }, u_resolution: { value: new THREE.Vector2() }, u_cells: { value: new THREE.Vector2() },
-    u_texScale: { value: new THREE.Vector2(1, 1) }, u_levels: { value: 0 },
-  },
-  depthTest: false, depthWrite: false,
-});
-const triangle = new THREE.BufferGeometry();
-triangle.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
-const postMesh = new THREE.Mesh(triangle, postMaterial);
-postMesh.frustumCulled = false;
-const postScene = new THREE.Scene();
-postScene.add(postMesh);
-const postCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-
 // ---------- complexity: extra work on every pixel ----------
 // A screen pass of drifting mist, drawn over the scene at the same reduced size. Its loop of
 // 3D noise stands in for costly per-pixel effects (ambient occlusion, fog, ray marching).
@@ -156,25 +95,53 @@ const hazeMaterial = new THREE.RawShaderMaterial({
   uniforms: { u_view: { value: new THREE.Vector2(1, 1) }, u_load: { value: 0 }, u_time: { value: 0 } },
   transparent: true, depthTest: false, depthWrite: false,
 });
+const triangle = new THREE.BufferGeometry();
+triangle.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
 const hazeMesh = new THREE.Mesh(triangle, hazeMaterial);
 hazeMesh.frustumCulled = false;
 const hazeScene = new THREE.Scene();
 hazeScene.add(hazeMesh);
-
-// One full-size texture. The scene is drawn into its lower-left corner, so a change of
-// pixel size costs nothing: no texture is created or resized.
-const target = new THREE.WebGLRenderTarget(4, 4, {
-  type: THREE.HalfFloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false, depthBuffer: true,
-});
-target.scissorTest = true;
-postMaterial.uniforms.u_tex.value = target.texture;
+const hazeCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 
 // ---------- state ----------
+// Pixel size, auto mode, target FPS and colour levels live on the library object (lod).
 const state = {
-  pixel: 1, mode: 'real', auto: false, targetFps: 60, load: 0, levels: 0, spin: true,
-  W: 4, H: 4, w: 4, h: 4, frameMs: 0, frameFast: 0, refreshMs: Infinity, fps: 0, calls: 0, triangles: 0, busy: false,
+  auto: true, cats: 0, load: 0, spin: true,
+  W: 4, H: 4, frameMs: 0, refreshMs: Infinity, fps: 0, calls: 0, triangles: 0, busy: false,
 };
 let spin = .6;
+
+// Cats stand on rings, all facing the centre. Ring k holds 5 x k cats: four rings hold 50.
+// Past four rings the whole herd shrinks so that it still fits on the platter.
+const CATS_DEFAULT = 50, CATS_MAX = 200, RING_GAP = 1.5;
+const herd = new THREE.Group();
+world.add(herd);
+const cats = [];
+function setCats(count) {
+  count = Math.round(THREE.MathUtils.clamp(count, 1, CATS_MAX));
+  const made = cats.length;
+  while (cats.length < count) {
+    const n = cats.length;
+    // Ring number and place on the ring for cat n.
+    let ring = 1, first = 0;
+    while (n >= first + ring * 5) { first += ring * 5; ring++; }
+    const radius = ring * RING_GAP, angle = ((n - first) / (ring * 5)) * Math.PI * 2 + radius;
+    const accent = '#' + new THREE.Color().setHSL((n * .618034) % 1, .72, .56).getHexString();
+    const cat = new CliffFighterModel('cat', 0, { bodyColor: '#fff6ec', accentColor: accent, cheekColor: accent, winColor: accent });
+    cat.root.position.set(Math.sin(angle) * radius, 0, Math.cos(angle) * radius);
+    cat.root.rotation.y = angle + Math.PI;
+    herd.add(cat.root);
+    cats.push(cat);
+  }
+  cats.forEach((cat, n) => { cat.root.visible = n < count; });
+  let rings = 1;
+  for (let total = 5; total < count; total += rings * 5) rings++;
+  herd.scale.setScalar(Math.min(1, 4 / rings));
+  scene.updateMatrixWorld(true);
+  for (let n = made; n < cats.length; n++) cats[n].updateTail?.(1 / 60);
+  state.cats = count;
+}
+setCats(CATS_DEFAULT);
 
 function resize() {
   const dpr = window.devicePixelRatio || 1;
@@ -182,66 +149,20 @@ function resize() {
   if (W === state.W && H === state.H) return;
   state.W = W; state.H = H;
   renderer.setSize(W, H, false);
-  target.setSize(W, H);
   camera.aspect = W / H;
   camera.updateProjectionMatrix();
 }
 
-function drawFrame() {
-  const { W, H } = state;
-  const w = state.w = Math.max(1, Math.round(W / state.pixel));
-  const h = state.h = Math.max(1, Math.round(H / state.pixel));
-  // REAL: the scene covers w x h pixels. FAKE: the scene covers all W x H pixels.
-  const sw = state.mode === 'real' ? w : W, sh = state.mode === 'real' ? h : H;
-  target.viewport.set(0, 0, sw, sh);
-  target.scissor.set(0, 0, sw, sh);
-  renderer.setRenderTarget(target);
-  renderer.render(scene, camera);
+/** Runs after the scene is drawn, at the reduced size: reads the draw counts and adds the mist. */
+function overlay(_renderer, width, height) {
   state.calls = renderer.info.render.calls;
   state.triangles = renderer.info.render.triangles;
-  if (state.load > 0) {
-    const hu = hazeMaterial.uniforms;
-    hu.u_view.value.set(sw, sh); hu.u_load.value = state.load; hu.u_time.value = performance.now() / 1000;
-    renderer.autoClear = false;
-    renderer.render(hazeScene, postCamera);
-    renderer.autoClear = true;
-  }
-  const u = postMaterial.uniforms;
-  u.u_resolution.value.set(W, H);
-  u.u_cells.value.set(w, h);
-  u.u_texScale.value.set(sw / W, sh / H);
-  u.u_levels.value = state.levels;
-  renderer.setRenderTarget(null);
-  renderer.render(postScene, postCamera);
-}
-
-// ---------- auto mode: hold a frame rate by changing pixel size ----------
-// The only signal is the time between frames, which every browser gives. The browser hands
-// out a new frame only when the GPU has kept up, so this time is the real frame time.
-// Too slow: grow the pixels. On target: shrink them slowly until the frame rate starts to dip.
-const CREEP_FAST = .12, CREEP_SLOW = .01;
-let autoSkip = 0, creepHold = 0, creepRate = CREEP_FAST, slowFrames = 0;
-function autoStep(interval, dt) {
-  // A target above the screen's refresh rate cannot be shown, so the refresh rate is the limit.
-  const wantedMs = Math.max(1000 / state.targetFps, Number.isFinite(state.refreshMs) ? state.refreshMs : 0);
-  if (autoSkip > 0) { if (--autoSkip === 0) state.frameFast = interval; return; }
-  const ratio = state.frameFast / wantedMs;
-  // One long frame is a hitch; two in a row is a real slowdown.
-  slowFrames = ratio > 1.5 ? slowFrames + 1 : 0;
-  if (slowFrames === 1) return;
-  if (ratio > 1.5) {
-    // Far too slow. Shading cost follows pixel count, and pixel count follows 1 / size squared.
-    const wanted = THREE.MathUtils.clamp(state.pixel * Math.sqrt(ratio), 1, MAX_PIXEL);
-    setPixel(state.pixel + (wanted - state.pixel) * .8);
-    // Frames already in flight still carry the old size: wait for them to clear.
-    autoSkip = 6; creepHold = 1; creepRate = CREEP_FAST;
-  } else if (ratio > 1.06) {
-    // A small dip: step up a little, and shrink more slowly from now on.
-    setPixel(Math.min(MAX_PIXEL, state.pixel * Math.max(1.02, 1 + (Math.sqrt(ratio) - 1) * .5)));
-    autoSkip = 3; creepHold = 3; creepRate = Math.max(CREEP_SLOW, creepRate * .4);
-  } else if ((creepHold -= dt) <= 0 && state.pixel > 1) {
-    setPixel(Math.max(1, state.pixel * (1 - creepRate * dt)));
-  }
+  if (state.load <= 0) return;
+  const u = hazeMaterial.uniforms;
+  u.u_view.value.set(width, height); u.u_load.value = state.load; u.u_time.value = performance.now() / 1000;
+  renderer.autoClear = false;
+  renderer.render(hazeScene, hazeCamera);
+  renderer.autoClear = true;
 }
 
 // ---------- loop ----------
@@ -255,13 +176,12 @@ function frame(now) {
   const dt = Math.min(.1, interval / 1000); last = now;
   if (state.spin) spin += dt * .12;
   world.rotation.y = spin;
-  drawFrame();
-  // The first frames compile shaders; they stay out of the averages.
-  // A gap of over a second means the tab was paused; that frame is left out too.
+  lod.auto = state.auto && !state.busy;
+  lod.render(scene, camera, overlay);
+  if (lod.auto) $('pixel').value = lod.pixel;
+  // The first frames compile shaders, and a gap of over a second means the tab was paused.
   if (++warm > WARM_FRAMES && interval < 1000) {
     state.frameMs = state.frameMs ? state.frameMs + (interval - state.frameMs) * .1 : interval;
-    state.frameFast = state.frameFast ? state.frameFast + (interval - state.frameFast) * .3 : interval;
-    if (state.auto && !state.busy) autoStep(interval, dt);
     sampler?.(interval);
   }
   frames++;
@@ -283,8 +203,8 @@ function sample(duration = 700, minFrames = 4, skip = 3) {
 
 const fmt = (v, d = 0) => v.toLocaleString('en-GB', { maximumFractionDigits: d, minimumFractionDigits: d });
 function hud() {
-  const { W, H, w, h } = state;
-  const shaded = state.mode === 'real' ? w * h : W * H;
+  const { W, H } = state;
+  const shaded = lod.width * lod.height;
   const share = shaded / (W * H) * 100;
   $('fps').textContent = fmt(state.fps, state.fps < 10 ? 1 : 0);
   $('cost').textContent = state.frameMs ? fmt(state.frameMs, state.frameMs < 100 ? 1 : 0) : '...';
@@ -294,15 +214,16 @@ function hud() {
   const near = [24, 30, 48, 50, 60, 75, 90, 100, 120, 144, 165, 240].reduce((best, rate) => Math.abs(rate - rawHz) < Math.abs(best - rawHz) ? rate : best);
   const hz = Math.abs(near - rawHz) / near < .08 ? near : Math.round(rawHz);
   $('cap').textContent = hz >= 24 ? `FPS stops at ${hz}: the browser draws one frame per screen refresh, and this screen refreshes ${hz} times a second.` : '';
-  $('pixelOut').textContent = fmt(state.pixel, 1) + ' px';
-  $('res').textContent = `${state.mode === 'real' ? w : W} x ${state.mode === 'real' ? h : H}`;
+  $('pixelOut').textContent = fmt(lod.pixel, 1) + ' px';
+  $('res').textContent = `${lod.width} x ${lod.height}`;
   $('share').textContent = `${fmt(shaded / 1e6, 2)} MP shaded of the ${W} x ${H} screen`;
   $('geo').textContent = `${fmt(state.calls)} draw calls, ${fmt(state.triangles)} triangles: the same at every pixel size`;
   $('loadOut').textContent = fmt(state.load);
-  $('levelsOut').textContent = state.levels >= 2 ? state.levels : 'off';
+  $('catsOut').textContent = state.cats;
+  $('levelsOut').textContent = lod.levels >= 2 ? lod.levels : 'off';
   const auto = $('auto');
   auto.classList.toggle('on', state.auto);
-  auto.textContent = state.auto ? `AUTO ON: holding ${state.targetFps} FPS` : 'AUTO pixel size';
+  auto.textContent = state.auto ? `AUTO ON: holding ${lod.targetFps} FPS` : 'AUTO pixel size';
 }
 
 function setBusy(on, text) {
@@ -316,10 +237,10 @@ function setLoad(value) {
   if (state.load > +slider.max) slider.max = state.load;
   slider.value = state.load;
 }
-function setPixel(value) { state.pixel = value; $('pixel').value = value; }
-function setAuto(on) { state.auto = on; autoSkip = 0; creepHold = 0; creepRate = CREEP_FAST; }
+function setPixel(value) { lod.pixel = value; $('pixel').value = value; }
+function setAuto(on) { state.auto = on; }
 
-// ---------- calibrate: raise complexity until full sharpness runs at about 5 FPS ----------
+// ---------- calibrate: set complexity so that full sharpness runs at about 5 FPS ----------
 // Each step scales complexity by target time / measured time. Frame time grows more slowly
 // than complexity (part of it is fixed), so a step up lands at or below the target.
 async function waitVisible() {
@@ -334,8 +255,6 @@ async function probeRefresh() {
 }
 async function calibrate() {
   if (state.busy) return;
-  setAuto(false); state.mode = 'real';
-  document.querySelector('input[name=mode][value=real]').checked = true;
   setBusy(true, 'Setting complexity for this machine ...');
   // A hidden tab draws no frames, so the measurement waits until the tab is in view.
   await waitVisible();
@@ -350,44 +269,48 @@ async function calibrate() {
     if (ms < CALIBRATE_MS && complexity >= LOAD_MAX) break;
     complexity = THREE.MathUtils.clamp(Math.ceil(complexity * CALIBRATE_MS * 1.05 / ms), 1, LOAD_MAX);
   }
-  setBusy(false, `Complexity ${fmt(state.load)}: about ${fmt(1000 / ms, 1)} FPS at full sharpness on this machine. Press AUTO, or drag the slider.`);
+  lod.reset();
+  const next = state.auto ? 'AUTO now grows the pixels to hold the target. Press AUTO to switch it off, then drag the slider.' : 'Press AUTO, or drag the slider.';
+  setBusy(false, `Complexity ${fmt(state.load)}: about ${fmt(1000 / ms, 1)} FPS at full sharpness on this machine. ${next}`);
   return { load: state.load, ms };
 }
 
-// ---------- measure: every pixel size, live, REAL and FAKE ----------
-const SWEEP = [['real', 1], ['real', 1.5], ['real', 2], ['real', 3], ['real', 4], ['real', 6], ['real', 8], ['real', 12], ['real', 16], ['fake', 4], ['fake', 16]];
+// ---------- measure: every pixel size, live ----------
+const SWEEP = [1, 1.5, 2, 3, 4, 6, 8, 12, 16];
 async function sweep() {
   if (state.busy) return;
-  const keep = { pixel: state.pixel, mode: state.mode, auto: state.auto };
+  const keep = { pixel: lod.pixel, auto: state.auto };
   setAuto(false); setBusy(true);
   const rows = [];
-  for (const [mode, size] of SWEEP) {
-    state.mode = mode; setPixel(size);
-    $('status').textContent = `Measuring ${mode.toUpperCase()} at ${size} px ...`;
+  for (const size of SWEEP) {
+    setPixel(size);
+    $('status').textContent = `Measuring ${size} px ...`;
     const ms = await sample(1000, 5, 4);
-    rows.push({ mode, size, ms, fps: 1000 / ms, share: mode === 'real' ? 100 / (size * size) : 100 });
+    rows.push({ size, ms, fps: 1000 / ms, share: 100 / (size * size) });
   }
-  state.mode = keep.mode; setPixel(keep.pixel); setAuto(keep.auto);
+  setPixel(keep.pixel); setAuto(keep.auto);
+  lod.reset();
   setBusy(false, '');
-  $('sweepOut').innerHTML = '<table><tr><th>Mode</th><th>Pixel</th><th>Shaded</th><th>ms</th><th>FPS</th></tr>' + rows.map(r =>
-    `<tr class="${r.mode}"><td>${r.mode.toUpperCase()}</td><td>${r.size}</td><td>${fmt(r.share, r.share < 10 ? 1 : 0)}%</td><td>${fmt(r.ms, 1)}</td><td>${fmt(r.fps, r.fps < 10 ? 1 : 0)}</td></tr>`).join('') + '</table>';
+  $('sweepOut').innerHTML = '<table><tr><th>Pixel size</th><th>Shaded</th><th>ms</th><th>FPS</th></tr>' + rows.map(r =>
+    `<tr><td>${r.size} px</td><td>${fmt(r.share, r.share < 10 ? 1 : 0)}%</td><td>${fmt(r.ms, 1)}</td><td>${fmt(r.fps, r.fps < 10 ? 1 : 0)}</td></tr>`).join('') + '</table>';
   window.__sweep = rows;
   return rows;
 }
 
 // ---------- controls ----------
-$('pixel').addEventListener('input', e => { state.pixel = +e.target.value; setAuto(false); });
+$('pixel').addEventListener('input', e => { lod.pixel = +e.target.value; setAuto(false); });
 $('auto').addEventListener('click', () => setAuto(!state.auto));
-$('targetFps').addEventListener('change', e => { state.targetFps = +e.target.value; creepRate = CREEP_FAST; });
-$('load').addEventListener('input', e => { state.load = +e.target.value; creepRate = CREEP_FAST; });
-$('levels').addEventListener('input', e => { const v = +e.target.value; state.levels = v < 2 ? 0 : v; });
+$('targetFps').addEventListener('change', e => { lod.targetFps = +e.target.value; });
+$('load').addEventListener('input', e => { state.load = +e.target.value; });
+$('cats').addEventListener('input', e => setCats(+e.target.value));
+$('levels').addEventListener('input', e => { const v = +e.target.value; lod.levels = v < 2 ? 0 : v; });
 $('spin').addEventListener('change', e => { state.spin = e.target.checked; });
-for (const radio of document.querySelectorAll('input[name=mode]')) radio.addEventListener('change', e => { state.mode = e.target.value; });
 $('calibrate').addEventListener('click', calibrate);
 $('sweep').addEventListener('click', sweep);
-$('code').textContent = FRAG;
-window.__demo = { state, sweep, calibrate, sample, setLoad };
+$('code').textContent = fragmentShader;
+window.__demo = { state, lod, sweep, calibrate, sample, setLoad, setCats };
 
 requestAnimationFrame(frame);
 // On load, match the scene to this machine once the shaders are warm.
-setTimeout(calibrate, 1200);
+// Add ?nocalibrate to the address to skip this step and start with a light scene.
+if (!new URLSearchParams(location.search).has('nocalibrate')) setTimeout(calibrate, 1200);

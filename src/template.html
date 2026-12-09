@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>pixelfps: pixel size as level of detail</title>
+<link rel="icon" href="data:,">
 <style>
   :root { color-scheme: dark; --ink: #e8edf4; --dim: #9aa7b8; --line: #2a3443; --panel: rgba(11, 16, 24, .9); --gold: #f0bc4b; --good: #5fd38a; --bad: #ff7a6b; }
   * { box-sizing: border-box; }
@@ -39,9 +40,6 @@
 
   label.row { display: flex; justify-content: space-between; align-items: baseline; font-weight: 600; }
   label.row output { font: 600 13px ui-monospace, Menlo, monospace; color: var(--gold); }
-  fieldset { margin: 0; padding: 6px 10px 8px; border: 1px solid var(--line); border-radius: 8px; }
-  fieldset label { display: block; padding: 3px 0; cursor: pointer; }
-  .real td:first-child, span.real { color: var(--good); font-weight: 600; } .fake td:first-child, span.fake { color: var(--bad); font-weight: 600; }
   .inline { display: flex; gap: 10px; align-items: center; margin-top: 8px; flex-wrap: wrap; }
   select, button.small { font: inherit; color: var(--ink); background: #172130; border: 1px solid var(--line); border-radius: 6px; padding: 5px 9px; }
   button.small { cursor: pointer; } button.small:disabled { opacity: .5; cursor: default; }
@@ -49,6 +47,12 @@
   th, td { padding: 3px 4px; text-align: right; border-bottom: 1px solid var(--line); } th { color: var(--dim); font-weight: 500; }
   th:first-child, td:first-child { text-align: left; }
   details { margin-top: 14px; } summary { cursor: pointer; color: var(--dim); }
+  /* Phones: the panel becomes a sheet along the bottom, and the scene keeps the top. */
+  @media (max-width: 720px) {
+    #view { height: 52vh; }
+    aside { top: auto; bottom: 0; left: 0; right: 0; width: auto; max-height: 48vh; border-radius: 12px 12px 0 0; }
+    h1 { display: none; }
+  }
   pre { margin: 8px 0 0; padding: 10px; overflow: auto; background: #0a111c; border: 1px solid var(--line); border-radius: 8px; font: 11px/1.45 ui-monospace, Menlo, monospace; }
 </style>
 </head>
@@ -64,7 +68,7 @@
   <div class="note" id="cap"></div>
 
   <div class="autoRow">
-    <button id="auto">AUTO pixel size</button>
+    <button id="auto" class="on">AUTO ON: holding 60 FPS</button>
     <label class="target">target FPS
       <select id="targetFps"><option>30</option><option selected>60</option><option>90</option><option>120</option></select>
     </label>
@@ -77,18 +81,14 @@
   <div id="status"></div>
 
   <h2>Scene complexity</h2>
+  <label class="row" for="cats">Number of cats <output id="catsOut">50</output></label>
+  <input id="cats" type="range" min="1" max="200" step="1" value="50">
   <label class="row" for="load">Extra work per pixel (mist pass) <output id="loadOut">0</output></label>
   <input id="load" type="range" min="0" max="600" step="1" value="0">
   <div class="inline">
     <button id="calibrate" class="small">AUTO: set for this machine (about 5 FPS when sharp)</button>
   </div>
   <div class="note" id="geo" style="margin-top:6px"></div>
-
-  <h2>Where the pixels are saved</h2>
-  <fieldset>
-    <label><input type="radio" name="mode" value="real" checked> <span class="real">REAL</span>: draw the scene small, then stretch it with the shader</label>
-    <label><input type="radio" name="mode" value="fake"> <span class="fake">FAKE</span>: draw every pixel, then pixelate with the shader</label>
-  </fieldset>
 
   <h2>Extras</h2>
   <label class="row" for="levels">Colour levels (posterize) <output id="levelsOut">off</output></label>
@@ -100,7 +100,7 @@
   <div id="sweepOut" class="note"></div>
 
   <details>
-    <summary>The upscale shader (floor into cells, from the article)</summary>
+    <summary>The stretch shader (floor into cells)</summary>
     <pre id="code"></pre>
   </details>
 </aside>

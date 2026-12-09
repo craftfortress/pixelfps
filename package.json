@@ -1,19 +1,56 @@
 {
   "name": "pixelfps",
   "version": "0.1.0",
-  "private": true,
-  "description": "Pixel size as level of detail: dynamic resolution scaling demo with 50 sumo cats (three.js, WebGL2).",
+  "description": "Minimal level-of-detail library for three.js: draws the scene with bigger pixels to hold a target FPS on each device.",
+  "keywords": [
+    "three",
+    "threejs",
+    "webgl",
+    "lod",
+    "level-of-detail",
+    "fps",
+    "performance",
+    "dynamic-resolution",
+    "pixel",
+    "retro"
+  ],
+  "homepage": "https://craftfortress.github.io/pixelfps/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/craftfortress/pixelfps.git"
+  },
+  "bugs": {
+    "url": "https://github.com/craftfortress/pixelfps/issues"
+  },
+  "license": "UNLICENSED",
   "type": "module",
-  "engines": {
-    "node": ">=20.11"
+  "main": "./src/pixelfps.js",
+  "module": "./src/pixelfps.js",
+  "exports": {
+    ".": {
+      "types": "./src/pixelfps.d.ts",
+      "default": "./src/pixelfps.js"
+    },
+    "./min": "./dist/pixelfps.min.js"
   },
+  "files": [
+    "src/pixelfps.js",
+    "src/pixelfps.d.ts",
+    "dist/pixelfps.min.js",
+    "README.md"
+  ],
+  "sideEffects": false,
   "scripts": {
-    "build": "node build.mjs"
+    "build": "node build.mjs",
+    "test": "node test/steer.sim.mjs",
+    "prepublishOnly": "npm run build && npm test"
   },
-  "dependencies": {
-    "three": "0.170.0"
+  "peerDependencies": {
+    "three": ">=0.160.0"
   },
   "devDependencies": {
-    "esbuild": "^0.28.2"
-  }
+    "esbuild": "^0.28.2",
+    "three": "0.170.0"
+  },
+  "types": "./src/pixelfps.d.ts"
 }
