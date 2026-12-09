@@ -4,6 +4,9 @@
   "private": true,
   "description": "Pixel size as level of detail: dynamic resolution scaling demo with 50 sumo cats (three.js, WebGL2).",
   "type": "module",
+  "engines": {
+    "node": ">=20.11"
+  },
   "scripts": {
     "build": "node build.mjs"
   },

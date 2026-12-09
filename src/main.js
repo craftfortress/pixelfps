@@ -7,14 +7,20 @@ import { CliffFighterModel } from './vendor/supplied-models.js';
 
 const MAX_PIXEL = 16;
 const POINT_LIGHTS = 8;
-const LOAD_MAX = 6000;
+const LOAD_MAX = 60000;
 // Calibration aims for this frame time at full sharpness: 200 ms is 5 FPS.
 const CALIBRATE_MS = 200;
 const $ = id => document.getElementById(id);
 
 // ---------- renderer ----------
 const canvas = $('view');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+} catch (error) {
+  $('status').textContent = 'This demo needs WebGL2, and this browser or device does not provide it.';
+  throw error;
+}
 renderer.setPixelRatio(1);
 renderer.toneMapping = THREE.NoToneMapping;
 
@@ -166,7 +172,7 @@ postMaterial.uniforms.u_tex.value = target.texture;
 // ---------- state ----------
 const state = {
   pixel: 1, mode: 'real', auto: false, targetFps: 60, load: 0, levels: 0, spin: true,
-  W: 4, H: 4, w: 4, h: 4, frameMs: 0, frameFast: 0, frameSlow: 0, refreshMs: Infinity, fps: 0, calls: 0, triangles: 0, busy: false,
+  W: 4, H: 4, w: 4, h: 4, frameMs: 0, frameFast: 0, refreshMs: Infinity, fps: 0, calls: 0, triangles: 0, busy: false,
 };
 let spin = .6;
 
@@ -251,12 +257,10 @@ function frame(now) {
   world.rotation.y = spin;
   drawFrame();
   // The first frames compile shaders; they stay out of the averages.
-  if (++warm > WARM_FRAMES) {
+  // A gap of over a second means the tab was paused; that frame is left out too.
+  if (++warm > WARM_FRAMES && interval < 1000) {
     state.frameMs = state.frameMs ? state.frameMs + (interval - state.frameMs) * .1 : interval;
     state.frameFast = state.frameFast ? state.frameFast + (interval - state.frameFast) * .3 : interval;
-    // The shortest steady frame time seen is the screen's refresh interval.
-    state.frameSlow = state.frameSlow ? state.frameSlow + (interval - state.frameSlow) * .03 : interval;
-    if (warm > 60) state.refreshMs = Math.min(state.refreshMs, Math.max(4, state.frameSlow));
     if (state.auto && !state.busy) autoStep(interval, dt);
     sampler?.(interval);
   }
@@ -303,7 +307,7 @@ function hud() {
 
 function setBusy(on, text) {
   state.busy = on;
-  for (const id of ['auto', 'calibrate', 'sweep', 'pixel', 'load']) $(id).disabled = on;
+  for (const control of document.querySelectorAll('aside input, aside select, aside button')) control.disabled = on;
   if (text !== undefined) $('status').textContent = text;
 }
 function setLoad(value) {
@@ -318,11 +322,25 @@ function setAuto(on) { state.auto = on; autoSkip = 0; creepHold = 0; creepRate =
 // ---------- calibrate: raise complexity until full sharpness runs at about 5 FPS ----------
 // Each step scales complexity by target time / measured time. Frame time grows more slowly
 // than complexity (part of it is fixed), so a step up lands at or below the target.
+async function waitVisible() {
+  while (document.hidden) await new Promise(resolve => document.addEventListener('visibilitychange', resolve, { once: true }));
+}
+/** The cheapest frame the page can draw: its frame time is the screen's refresh interval. */
+async function probeRefresh() {
+  const keep = state.load;
+  setLoad(0); setPixel(MAX_PIXEL);
+  state.refreshMs = await sample(400, 20, 10);
+  setLoad(keep);
+}
 async function calibrate() {
   if (state.busy) return;
-  setAuto(false); setPixel(1); state.mode = 'real';
+  setAuto(false); state.mode = 'real';
   document.querySelector('input[name=mode][value=real]').checked = true;
   setBusy(true, 'Setting complexity for this machine ...');
+  // A hidden tab draws no frames, so the measurement waits until the tab is in view.
+  await waitVisible();
+  if (!Number.isFinite(state.refreshMs)) await probeRefresh();
+  setPixel(1);
   let complexity = Math.max(8, state.load), ms = 0;
   for (let step = 0; step < 12; step++) {
     setLoad(complexity);

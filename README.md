@@ -32,11 +32,11 @@ Apple M4, Chrome, 1734 x 983 canvas, 60 Hz screen, complexity 2,089.
 | FAKE | 4 px | 100% | 5.2 |
 | FAKE | 16 px | 100% | 4.2 |
 
-**REAL** draws the scene small and stretches it. **FAKE** draws every pixel and then pixelates the full frame with a shader. FAKE looks the same and saves nothing.
+**REAL** draws the scene small and stretches it. **FAKE** draws every pixel and then pixelates the full frame with a shader. FAKE looks the same and saves nothing. Each row is a single one-second run, so expect a few FPS of noise: the two FAKE rows do identical work.
 
 Auto mode took the scene from 4.3 FPS to 60 FPS in about two seconds and settled near 4.2 px. With a 30 FPS target it settled at 3.0 px and 34 FPS.
 
-The "Measure all pixel sizes" button in the demo produces this table on your machine.
+The "Measure all pixel sizes" button in the demo produces a table like this on your machine.
 
 | 1 px: sharp, about 5 FPS | 16 px: blocky, 60 FPS |
 |---|---|
@@ -54,19 +54,21 @@ The "Measure all pixel sizes" button in the demo produces this table on your mac
    vec3 col = textureLod(u_tex, pix * u_texScale, 0.0).rgb;
    ```
 
-3. **Steer.** Auto mode reads the time between frames. When frames are too slow, pixel size grows by the square root of the overshoot, because cost follows pixel count and pixel count follows 1 / size squared. When frames are on target, pixel size shrinks slowly until the frame rate starts to dip.
+3. **Steer.** Auto mode reads the time between frames. When frames are too slow, pixel size moves most of the way to the current size times the square root of the overshoot, because cost follows pixel count and pixel count follows 1 / size squared. When frames are on target, pixel size shrinks slowly until the frame rate starts to dip.
 
 ## Controls
 
 | Control | What it does |
 |---|---|
 | AUTO pixel size | Holds the target FPS by changing pixel size |
+| target FPS | The rate AUTO holds: 30, 60, 90 or 120 |
 | Pixel size slider | Manual pixel size, 1 to 16 px |
-| AUTO: set for this machine | Raises complexity until full sharpness runs at about 5 FPS. Runs once on load |
+| AUTO: set for this machine | Sets complexity so that full sharpness runs at about 5 FPS. Runs once on load |
 | Extra work per pixel | Complexity: the loop count of a mist pass that runs on every pixel |
 | REAL / FAKE | Draw small and stretch, or draw everything and pixelate |
 | Colour levels | Posterize, the same floor trick applied to colour |
-| Measure all pixel sizes | Fills the table above for your machine |
+| Spin the platter | Turns the rotation on or off |
+| Measure all pixel sizes | Measures each pixel size, REAL and FAKE, on your machine |
 
 ## Limits
 
@@ -74,13 +76,14 @@ The "Measure all pixel sizes" button in the demo produces this table on your mac
 - **Tiny triangles.** An earlier version put the load inside the cat materials. Gains stalled past 8 px: 41 FPS at 8 px and 54 FPS at 16 px. Triangles smaller than a pixel get shaded several times each. Geometry LOD is the fix for that part.
 - **Screen limit.** A browser draws one frame per screen refresh, so FPS on screen stops at the refresh rate.
 - **Synthetic load.** Complexity is a loop of 3D noise in a full-screen mist pass. It stands in for costly per-pixel effects such as ambient occlusion, fog or ray marching.
+- **Device pixels.** Pixel size counts device pixels. On a high-DPI screen, 1 px is one physical pixel.
 - **One machine.** All numbers above come from a single run on one laptop.
 
 ## Run it
 
 `index.html` is one self-contained file. It opens from disk with a double-click.
 
-To rebuild after a change in `src/`:
+To rebuild after a change in `src/` (Node 20.11 or later):
 
 ```sh
 npm install
