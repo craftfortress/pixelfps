@@ -6,9 +6,13 @@ It uses pixel size as the detail dial. When a device struggles, the scene is dra
 
 The technique is dynamic resolution scaling. The look is retro.
 
-![The demo goes from 4 FPS to 60 FPS when AUTO is pressed](docs/demo.gif)
+<p align="center">
+  <img src="docs/demo.gif" alt="The demo goes from 4 FPS to 60 FPS when AUTO is pressed" width="640">
+</p>
 
-**Live demo:** https://craftfortress.github.io/pixelfps/ · [same clip as MP4](docs/demo.mp4)
+<p align="center">
+  <b>Live demo:</b> <a href="https://craftfortress.github.io/pixelfps/">craftfortress.github.io/pixelfps</a> · <a href="docs/demo.mp4">same clip as a 60 FPS MP4</a>
+</p>
 
 ## Install
 
