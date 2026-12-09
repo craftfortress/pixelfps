@@ -114,7 +114,7 @@ Each row is a single one-second run, so expect a few FPS of noise.
 
 Auto mode took the scene from 4.3 FPS to 60 FPS in about two seconds and settled near 4.2 px. With a 30 FPS target it settled at 3.0 px and 34 FPS.
 
-In a second run (1280 x 633 canvas), a 120 FPS target on the same 60 Hz screen grew the pixels to 6.8 px. Auto mode then saw that frames got no faster, and came back to 4.2 px at 60 FPS.
+In a second run (1280 x 577 canvas), a 120 FPS target on the same 60 Hz screen grew the pixels at first. Auto mode then saw that frames got no faster, recorded a 16.9 ms floor, and came back to 4.2 px at 60 FPS.
 
 The "Measure all pixel sizes" button in the demo produces a table like this on your machine.
 
