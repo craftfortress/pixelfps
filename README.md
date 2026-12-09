@@ -1,6 +1,6 @@
 # pixelfps
 
-pixelfps is a new minimalist library for three.js. It attaches in two lines and handles level of detail automatically for each client.
+pixelfps is a new minimalist npm library for three.js. It attaches in two lines and handles level of detail automatically for each client.
 
 It uses pixel size as the detail dial. When a device struggles, the scene is drawn with bigger pixels and the frame rate rises. When frames are back on target, the pixels slowly shrink and the picture sharpens.
 
@@ -11,18 +11,18 @@ The technique is dynamic resolution scaling. The look is retro.
 </p>
 
 <p align="center">
-  <b>Live demo:</b> <a href="https://craftfortress.github.io/pixelfps/">craftfortress.github.io/pixelfps</a> · <a href="docs/demo.mp4">same clip as a 60 FPS MP4</a>
+  <b>Live demo:</b> <a href="https://craftfortress.github.io/pixelfps/">craftfortress.github.io/pixelfps</a> · <b>npm:</b> <a href="https://www.npmjs.com/package/pixelfps"><code>npm install pixelfps</code></a> · <a href="docs/demo.mp4">same clip as a 60 FPS MP4</a>
 </p>
 
 ## Install
 
-Copy [`src/pixelfps.js`](src/pixelfps.js) into your project. It is one file, 4.4 KB minified, and its only import is `three`.
-
-The npm package arrives with the first release:
+pixelfps is on npm: [npmjs.com/package/pixelfps](https://www.npmjs.com/package/pixelfps).
 
 ```sh
 npm install pixelfps three
 ```
+
+Or copy [`src/pixelfps.js`](src/pixelfps.js) into your project. It is one file, 4.4 KB minified, and its only import is `three`.
 
 ## Use
 
