@@ -164,4 +164,4 @@ npm test
 
 ## Licence
 
-No licence is granted yet.
+MIT for the library and the demo code. See [LICENSE](LICENSE). The cat model in `src/vendor/` is excluded: all rights in it are reserved.

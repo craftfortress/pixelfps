@@ -22,7 +22,7 @@
   "bugs": {
     "url": "https://github.com/craftfortress/pixelfps/issues"
   },
-  "license": "UNLICENSED",
+  "license": "MIT",
   "type": "module",
   "main": "./src/pixelfps.js",
   "module": "./src/pixelfps.js",
@@ -37,7 +37,8 @@
     "src/pixelfps.js",
     "src/pixelfps.d.ts",
     "dist/pixelfps.min.js",
-    "README.md"
+    "README.md",
+    "LICENSE"
   ],
   "sideEffects": false,
   "scripts": {
